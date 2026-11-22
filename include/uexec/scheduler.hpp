@@ -10,6 +10,8 @@ namespace uexec {
 template <typename Context>
 class eager_scheduler {
 public:
+	using scheduler_concept = ex::scheduler_tag;
+
 	eager_scheduler(Context& ctx) noexcept : _ctx(ctx) {}
 
 	class env {

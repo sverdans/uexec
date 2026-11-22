@@ -42,42 +42,33 @@ public:
 			, _args(std::move(args))
 			, _rcvr(std::move(rcvr)) {}
 
-		void start() noexcept {
+		void start() noexcept { _ctx.submit(this); }
+
+		void submit(io_uring_sqe* sqe) noexcept {
 			auto env = ex::get_env(_rcvr);
 			ex::stoppable_token auto token = ex::get_stop_token(env);
 			if (token.stop_requested()) [[unlikely]] {
+				prep_nop_sqe(sqe);
 				ex::set_stopped(std::move(_rcvr));
 				return;
 			}
 
-			io_uring_sqe* sqe = io_uring_get_sqe(_ctx.handle());
-			if (sqe) [[likely]] {
-				prepare_sqe(sqe);
-				io_uring_sqe_set_data(sqe, static_cast<operation_base*>(this));
-				_cancellation.enable(token, _ctx, this);
-				return;
-			}
-
-			// todo: restart
-			ex::set_error(std::move(_rcvr), system_error(ENOMEM));
+			std::apply([sqe](auto&... args) noexcept { Prepare(sqe, args...); }, _args);
+			io_uring_sqe_set_data(sqe, static_cast<operation_base*>(this));
+			_cancellation.enable(token, _ctx, this);
 		}
 
 		void complete(io_uring_cqe* cqe) noexcept {
 			std::invoke(_func, _cancellation.get_handle(), cqe);
 
 			if (is_final_cqe(cqe)) [[unlikely]] {
-				_cancellation.disable();
-				if (_cancellation.requested()) {
+				bool was_submitted = _cancellation.disable();
+				if (was_submitted && (cqe->res == -ECANCELED)) [[unlikely]] {
 					ex::set_stopped(std::move(_rcvr));
 				} else {
 					ex::set_value(std::move(_rcvr));
 				}
 			}
-		}
-
-	private:
-		void prepare_sqe(io_uring_sqe* sqe) noexcept {
-			std::apply([sqe](auto&... args) noexcept { Prepare(sqe, args...); }, _args);
 		}
 
 	private:
@@ -113,14 +104,10 @@ private:
 };
 
 template <auto Prepare, class Func, class... Args>
-auto make_multishot_sender(
-	uring& ctx,
-	Func&& func,
-	Args... args
-) noexcept {
+auto make_multishot_sender(uring& ctx, Func&& func, Args... args) noexcept {
 	using func_t = std::decay_t<Func>;
 	using sender_t = multishot_sender<Prepare, func_t, std::decay_t<Args>...>;
-	return sender_t(ctx, std::move(func), args...);
+	return sender_t(ctx, func_t(std::forward<Func>(func)), args...);
 }
 
 } // namespace detail

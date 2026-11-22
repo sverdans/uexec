@@ -9,12 +9,21 @@
 namespace uexec {
 namespace detail {
 
-template <ex::stoppable_token StopToken>
-class cancellation {
-	struct cancel_callback {
-		void operator()() const noexcept { owner->request_stop(); }
+enum class cancellation_state {
+	initial,
+	pending,
+	submited
+};
 
-		cancellation* owner;
+template <ex::stoppable_token StopToken>
+class cancellation final : public operation_base {
+private:
+	using state_t = cancellation_state;
+
+	struct cancel_callback {
+		void operator()() const noexcept { op.request_stop(); }
+
+		cancellation& op;
 	};
 
 	using stop_callback_t = typename StopToken::template callback_type<cancel_callback>;
@@ -22,29 +31,46 @@ class cancellation {
 public:
 	class stop_handle {
 	public:
-		explicit stop_handle(cancellation& owner) noexcept : _owner(&owner) {}
+		explicit stop_handle(cancellation& op) noexcept : _op(op) {}
 
-		bool request_stop() const noexcept { return _owner->request_stop(); }
+		void request_stop() const noexcept { _op.request_stop(); }
 
-		bool stop_requested() const noexcept { return _owner->requested(); }
+		bool stop_requested() const noexcept { return _op.requested(); }
 
 	private:
-		cancellation* _owner;
+		cancellation& _op;
 	};
 
 	stop_handle get_handle() noexcept { return stop_handle(*this); }
 
-	bool request_stop() noexcept {
-		if (_in_progress) {
-			return true;
-		}
+	void enable(StopToken token, uring& ctx, operation_base* target) noexcept {
+		_ctx = &ctx;
+		_target = target;
+		_cb.emplace(token, cancel_callback{*this});
+	}
 
-		_requested = true;
-		io_uring_sqe* sqe = io_uring_get_sqe(_ctx->handle()); // TODO: переповтор
-		if (not sqe) {
+	// returns true if cancellation was submitted by uring
+	bool disable() noexcept {
+		_cb.reset();
+		if (_state == state_t::pending) [[unlikely]] {
+			_ctx->cancel(this);
 			return false;
 		}
+		return _state == state_t::submited;
+	}
 
+	bool requested() const noexcept { return _state != state_t::initial; }
+
+public:
+	void request_stop() noexcept {
+		// TODO: продумать изменения для многопоточного контекста
+		if (_state == state_t::initial) {
+			_state = state_t::pending;
+			_ctx->submit(this);
+		}
+	}
+
+	void submit(io_uring_sqe* sqe) noexcept {
 		// Возможные сценарии отмены операции:
 		// 1. сначала формируется cqe cancel_operation, cqe целевой операции вернётся с кодом ECANCEL
 		// 2. сначала формируется cqe целевой операции, cqe cancel_operation будет содержать код ошибки
@@ -52,27 +78,17 @@ public:
 		// - невозможно продолжить граф исполнения для сценария 2, так как cancel_operation будет уничтожен;
 		// - если отмена прошла штатно, то анализировать cqe cancel_operation нет необходимости,
 		//   так как cqe целевой операции будет содержать errc ECANCEL.
-		_in_progress = true;
+		_state = cancellation_state::submited;
 		io_uring_prep_cancel(sqe, _target, 0);
-		io_uring_sqe_set_data(sqe, nullptr);
-		return true;
+		ignore_cqe(sqe);
 	}
 
-	void enable(StopToken token, uring& ctx, operation_base* target) noexcept {
-		_ctx = &ctx;
-		_target = target;
-		_cb.emplace(token, cancel_callback{this});
-	}
-
-	void disable() noexcept { _cb.reset(); }
-
-	bool requested() const noexcept { return _requested; }
+	void complete(io_uring_cqe*) noexcept {}
 
 private:
-	uring* _ctx       = nullptr;
-	void* _target     = nullptr;
-	bool _requested   = false;
-	bool _in_progress = false;
+	uring* _ctx    = nullptr;
+	void* _target  = nullptr;
+	state_t _state = state_t::initial;
 	std::optional<stop_callback_t> _cb;
 };
 

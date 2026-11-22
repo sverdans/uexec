@@ -13,9 +13,7 @@ namespace detail {
 
 template <auto Prepare, typename... Args>
 class oneshot_sender {
-private:
 	using args_t = std::tuple<Args...>;
-
 public:
 	using sender_concept = ex::sender_tag;
 
@@ -36,33 +34,29 @@ public:
 			, _args(std::move(args))
 			, _rcvr(std::move(rcvr)) {}
 
-		void start() noexcept {
+		void start() noexcept { _ctx.submit(this); }
+
+		void submit(io_uring_sqe* sqe) noexcept {
 			auto env = ex::get_env(_rcvr);
 			ex::stoppable_token auto token = ex::get_stop_token(env);
 			if (token.stop_requested()) [[unlikely]] {
+				prep_nop_sqe(sqe);
 				ex::set_stopped(std::move(_rcvr));
 				return;
 			}
 
-			io_uring_sqe* sqe = io_uring_get_sqe(_ctx.handle());
-			if (sqe) [[likely]] {
-				prepare_sqe(sqe);
-				io_uring_sqe_set_data(sqe, static_cast<operation_base*>(this));
-				_cancellation.enable(token, _ctx, this);
-				return;
-			}
-
-			ex::set_error(std::move(_rcvr), system_error(ENOMEM));
+			std::apply([sqe](auto&... args) noexcept { Prepare(sqe, args...); }, _args);
+			io_uring_sqe_set_data(sqe, static_cast<operation_base*>(this));
+			_cancellation.enable(token, _ctx, this);
 		}
 
 		void complete(io_uring_cqe* cqe) noexcept {
-			_cancellation.disable();
-			ex::set_value(std::move(_rcvr), cqe);
-		}
-
-	private:
-		void prepare_sqe(io_uring_sqe* sqe) noexcept {
-			std::apply([sqe](auto&... args) noexcept { Prepare(sqe, args...); }, _args);
+			bool was_submitted = _cancellation.disable();
+			if (was_submitted && (cqe->res == -ECANCELED)) [[unlikely]] {
+				ex::set_stopped(std::move(_rcvr));
+			} else {
+				ex::set_value(std::move(_rcvr), cqe);
+			}
 		}
 
 	private:
