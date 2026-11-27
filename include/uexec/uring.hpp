@@ -105,9 +105,9 @@ private:
 
 	// returns false if uring idle
 	bool run_once() {
-		size_t submited  = process_submissions();
+		size_t submitted = process_submissions();
 		size_t completed = process_completions();
-		return (submited || completed);
+		return (submitted || completed);
 	}
 
 	size_t process_submissions() noexcept {

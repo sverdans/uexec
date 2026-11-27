@@ -12,7 +12,7 @@ namespace detail {
 enum class cancellation_state {
 	initial,
 	pending,
-	submited
+	submitted
 };
 
 template <ex::stoppable_token StopToken>
@@ -56,7 +56,7 @@ public:
 			_ctx->cancel(this);
 			return false;
 		}
-		return _state == state_t::submited;
+		return _state == state_t::submitted;
 	}
 
 	bool requested() const noexcept { return _state != state_t::initial; }
@@ -78,7 +78,7 @@ public:
 		// - невозможно продолжить граф исполнения для сценария 2, так как cancel_operation будет уничтожен;
 		// - если отмена прошла штатно, то анализировать cqe cancel_operation нет необходимости,
 		//   так как cqe целевой операции будет содержать errc ECANCEL.
-		_state = cancellation_state::submited;
+		_state = cancellation_state::submitted;
 		io_uring_prep_cancel(sqe, _target, 0);
 		ignore_cqe(sqe);
 	}
