@@ -6,15 +6,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/cmake/modules/")
 
 project(uexec LANGUAGES CXX C)
-option(uexec_examples "" OFF)
-option(uexec_tests    "" OFF)
-option(uexec_werror   "" ON)
+option(uexec_examples   "" OFF)
+option(uexec_tests      "" OFF)
+option(uexec_benchmarks "" OFF)
+option(uexec_werror     "" OFF)
 
 set(uexec_lib ${PROJECT_NAME})
 set(uexec_test ${uexec_lib}_test)
 
 include(FetchContent)
 
+set(STDEXEC_BUILD_EXAMPLES OFF)
 FetchContent_Declare(execution
     GIT_REPOSITORY https://github.com/NVIDIA/stdexec.git
     GIT_TAG v0.11.0)
@@ -63,4 +65,9 @@ endif()
 if(${uexec_examples})
     message(STATUS "[uexec] build with examples")
     add_subdirectory(examples)
+endif()
+
+if(${uexec_benchmarks})
+    message(STATUS "[uexec] build with benchmarks")
+    add_subdirectory(benchmark)
 endif()
