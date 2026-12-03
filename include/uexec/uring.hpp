@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <utility>
 
 #include <liburing.h>
@@ -23,6 +24,16 @@ struct operation_base {
 };
 
 namespace detail {
+
+template <typename Rep, typename Period>
+constexpr __kernel_timespec as_kernel_timespec(std::chrono::duration<Rep, Period> duration) {
+	auto sec  = std::chrono::floor<std::chrono::seconds>(duration);
+	auto nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(duration - sec);
+	return {
+		.tv_sec  = sec.count(),
+		.tv_nsec = nsec.count(),
+	};
+}
 
 struct empty_operation final : public operation_base {
 	void submit(io_uring_sqe*) noexcept {}
@@ -96,18 +107,9 @@ private:
 	template <typename Pred>
 	void run_until(Pred&& done) {
 		while (not std::invoke(done)) {
-			bool progressed = run_once();
-			if (not progressed) {
-				::sleep(0);
-			}
+			process_submissions();
+			process_completions(_operations.empty());
 		}
-	}
-
-	// returns false if uring idle
-	bool run_once() {
-		size_t submitted = process_submissions();
-		size_t completed = process_completions();
-		return (submitted || completed);
 	}
 
 	size_t process_submissions() noexcept {
@@ -131,8 +133,14 @@ private:
 		return submissions;
 	}
 
-	size_t process_completions() {
+	size_t process_completions(bool block) {
 		io_uring_cqe* cqe;
+		if (block) {
+			using namespace std::chrono_literals;
+			auto timeout = detail::as_kernel_timespec(1ms);
+			io_uring_wait_cqe_timeout(&_uring, &cqe, &timeout);
+		}
+
 		unsigned head;
 		unsigned count = 0;
 
