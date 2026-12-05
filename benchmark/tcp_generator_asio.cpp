@@ -69,7 +69,7 @@ int main(int argc, char** argv) try {
 		("port"          , po::value<uint16_t>()->default_value(8888)           , "server TCP port")
 		("startup-window", po::value<milliseconds_t::rep>()->default_value(5000), "initialization window in milliseconds")
 		("cpus"          , po::value<std::vector<uint16_t>>()->multitoken()     , "CPU IDs separated by spaces")
-		("csv"           , po::value<std::string>()                             , "path to write latency CSV");
+		("report-json"   , po::value<std::string>()                             , "path to write JSON run report");
 
 	const auto values = parse_options(argc, argv, options);
 	if (values.count("help")) {
@@ -109,8 +109,8 @@ int main(int argc, char** argv) try {
 	INFO("p99.99   : {}", as_ns(samples.get_percentile<p99_99>()));
 	INFO("p99.999  : {}", as_ns(samples.get_percentile<p99_999>()));
 	INFO("p99.9999 : {}", as_ns(samples.get_percentile<p99_9999>()));
-	if (values.count("csv")) {
-		samples.dump(fs::path{values["csv"].as<std::string>()});
+	if (values.count("report-json")) {
+		result.dump_json(fs::path{values["report-json"].as<std::string>()});
 	}
 	return result.metrics().missed == 0
 		? EXIT_SUCCESS

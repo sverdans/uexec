@@ -2,9 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
-#include <locale>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -12,8 +9,6 @@
 #include <generator/time.hpp>
 
 namespace benchmark {
-
-namespace fs = std::filesystem;
 
 template <size_t Numerator, size_t Denominator>
 struct percentile {
@@ -53,18 +48,6 @@ public:
 		const auto scaled = static_cast<__uint128_t>(size()) * Percentile::numerator;
 		const auto rank   = (scaled + Percentile::denominator - 1) / Percentile::denominator;
 		return _samples[static_cast<size_t>(rank) - 1];
-	}
-
-	void dump(const fs::path& path) const {
-		std::ofstream file;
-		file.exceptions(std::ios::failbit | std::ios::badbit);
-		file.imbue(std::locale::classic());
-		file.open(path);
-		file << "latency_ns\n";
-		for (auto sample : _samples) {
-			file << as_ns(sample).count() << '\n';
-		}
-		file.close();
 	}
 
 private:

@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <print>
 #include <utility>
 #include <vector>
 
@@ -10,6 +13,8 @@
 #include <generator/time.hpp>
 
 namespace benchmark {
+
+namespace fs = std::filesystem;
 
 struct metrics {
 	size_t buffer_starvation = 0;
@@ -66,6 +71,50 @@ public:
 	double actual_rate() const noexcept {
 		const auto seconds = std::chrono::duration<double>(_elapsed).count();
 		return seconds > 0.0 ? static_cast<double>(_latencies.size()) / seconds : 0.0;
+	}
+
+	void dump_json(const fs::path& path) const {
+		std::ofstream report;
+		report.exceptions(std::ios::failbit | std::ios::badbit);
+		report.open(path);
+		std::println(report,
+			"{{\n"
+			"  \"metrics\": {{\n"
+			"    \"received\":          {},\n"
+			"    \"missed\":            {},\n"
+			"    \"buffer_starvation\": {},\n"
+			"    \"full_queue_skips\":  {},\n"
+			"    \"actual_rate\":       {}\n"
+			"  }},\n"
+			"  \"latency_ns\": {{\n"
+			"    \"min\":      {},\n"
+			"    \"max\":      {},\n"
+			"    \"p50\":      {},\n"
+			"    \"p90\":      {},\n"
+			"    \"p95\":      {},\n"
+			"    \"p99\":      {},\n"
+			"    \"p99.9\":    {},\n"
+			"    \"p99.99\":   {},\n"
+			"    \"p99.999\":  {},\n"
+			"    \"p99.9999\": {}\n"
+			"  }}\n"
+			"}}",
+			_latencies.size(),
+			_metrics.missed,
+			_metrics.buffer_starvation,
+			_metrics.full_queue_skips,
+			actual_rate(),
+			as_ns(_latencies.min()).count(),
+			as_ns(_latencies.max()).count(),
+			as_ns(_latencies.get_percentile<p50>()).count(),
+			as_ns(_latencies.get_percentile<p90>()).count(),
+			as_ns(_latencies.get_percentile<p95>()).count(),
+			as_ns(_latencies.get_percentile<p99>()).count(),
+			as_ns(_latencies.get_percentile<p99_9>()).count(),
+			as_ns(_latencies.get_percentile<p99_99>()).count(),
+			as_ns(_latencies.get_percentile<p99_999>()).count(),
+			as_ns(_latencies.get_percentile<p99_9999>()).count());
+		report.close();
 	}
 
 private:
