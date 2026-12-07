@@ -5,7 +5,7 @@
 #include <execution.hpp>
 
 #include <uexec/uring.hpp>
-#include <uexec/meta.hpp>
+#include <uexec/detail/meta.hpp>
 #include <uexec/detail/cancellation.hpp>
 
 namespace uexec {
