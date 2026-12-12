@@ -4,7 +4,7 @@
 
 #include <execution.hpp>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 
 namespace uexec {
 namespace detail {
@@ -43,13 +43,13 @@ public:
 
 	stop_handle get_handle() noexcept { return stop_handle(*this); }
 
-	void enable(StopToken token, uring& ctx, operation_base* target) noexcept {
+	void enable(StopToken token, io_context& ctx, operation_base* target) noexcept {
 		_ctx = &ctx;
 		_target = target;
 		_cb.emplace(token, cancel_callback{*this});
 	}
 
-	// returns true if cancellation was submitted by uring
+	// returns true if cancellation was submitted by io_context
 	bool disable() noexcept {
 		_cb.reset();
 		if (_state == state_t::pending) [[unlikely]] {
@@ -86,9 +86,9 @@ public:
 	void complete(io_uring_cqe*) noexcept {}
 
 private:
-	uring* _ctx    = nullptr;
-	void* _target  = nullptr;
-	state_t _state = state_t::initial;
+	io_context* _ctx = nullptr;
+	void* _target    = nullptr;
+	state_t _state   = state_t::initial;
 	std::optional<stop_callback_t> _cb;
 };
 

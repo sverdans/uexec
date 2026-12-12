@@ -4,7 +4,7 @@
 
 #include <execution.hpp>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 #include <uexec/detail/meta.hpp>
 #include <uexec/detail/cancellation.hpp>
 
@@ -29,7 +29,7 @@ public:
 	template <typename Receiver>
 	class operation_state final : public operation_base {
 	public:
-		operation_state(uring& ctx, args_t&& args, Receiver&& rcvr)
+		operation_state(io_context& ctx, args_t&& args, Receiver&& rcvr)
 			: _ctx(ctx)
 			, _args(std::move(args))
 			, _rcvr(std::move(rcvr)) {}
@@ -61,14 +61,14 @@ public:
 
 	private:
 		using token_t = stop_token_t<Receiver>;
-		uring& _ctx;
+		io_context& _ctx;
 		args_t _args;
 		Receiver _rcvr;
 		cancellation<token_t> _cancellation;
 	};
 
 public:
-	oneshot_sender(uring& ctx, Args... args)
+	oneshot_sender(io_context& ctx, Args... args)
 		: _ctx(ctx)
 		, _args(args...) {}
 
@@ -79,12 +79,12 @@ public:
 	}
 
 private:
-	uring& _ctx;
+	io_context& _ctx;
 	args_t _args;
 };
 
 template <auto Prepare, typename... Args>
-auto make_oneshot_sender(uring& ctx, Args... args) {
+auto make_oneshot_sender(io_context& ctx, Args... args) {
 	return oneshot_sender<Prepare, std::decay_t<Args>...>(ctx, args...);
 }
 

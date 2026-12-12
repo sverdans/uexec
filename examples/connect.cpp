@@ -8,13 +8,13 @@
 
 #include <execution.hpp>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 #include <uexec/unique_fd.hpp>
 #include <uexec/operation.hpp>
 
 #define debug(...) { try { std::println(__VA_ARGS__); } catch (...) {} }
 
-uexec::uring* stop_me = nullptr;
+uexec::io_context* stop_me = nullptr;
 
 void handle_signal(int) {
 	stop_me->request_stop();
@@ -46,11 +46,11 @@ int main() {
 	}
 
 	std::array<uint8_t, 20> input;
-	uexec::uring uring(2048);
-	stop_me = &uring;
+	uexec::io_context ctx(2048);
+	stop_me = &ctx;
 	std::signal(SIGINT, handle_signal);
 
-	uring.spawn(
+	ctx.spawn(
 		ex::just(sock.get()) |
 		ex::let_value([](int sock) noexcept {
 			return connect_ipv4(sock, INADDR_LOOPBACK, 8888);
@@ -81,7 +81,7 @@ int main() {
 		})
 	);
 
-	uring.run_until_stopped();
+	ctx.run_until_stopped();
 
 	return 0;
 }

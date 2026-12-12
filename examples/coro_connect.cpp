@@ -10,18 +10,18 @@
 
 #include <execution.hpp>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 #include <uexec/unique_fd.hpp>
 #include <uexec/operation.hpp>
 #include <uexec/as_expected.hpp>
 
-uexec::uring* stop_me = nullptr;
+uexec::io_context* stop_me = nullptr;
 
 void handle_signal(int) {
 	stop_me->request_stop();
 }
 
-ex::task<void> make_session(uexec::uring& uring, uint32_t host, uint16_t port) {
+ex::task<void> make_session(uexec::io_context& ctx, uint32_t host, uint16_t port) {
 	uexec::unique_fd sock{socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)};
 	if (not sock) {
 		std::println("socket error: {}", std::strerror(errno));
@@ -34,7 +34,7 @@ ex::task<void> make_session(uexec::uring& uring, uint32_t host, uint16_t port) {
 	addr.sin_port        = htons(port);
 
 	auto res = co_await uexec::as_expected(uexec::connect(
-		uring,
+		ctx,
 		sock.get(),
 		reinterpret_cast<sockaddr*>(&addr),
 		socklen_t(sizeof(addr))
@@ -48,7 +48,7 @@ ex::task<void> make_session(uexec::uring& uring, uint32_t host, uint16_t port) {
 	std::println("socket connected");
 
 	std::string msg = "hello world!";
-	auto sent = co_await uexec::as_expected(uexec::send(uring, sock.get(), msg.data(), msg.size()));
+	auto sent = co_await uexec::as_expected(uexec::send(ctx, sock.get(), msg.data(), msg.size()));
 	if (not sent) {
 		std::println("send failed: {}", sent.error());
 		co_return;
@@ -57,7 +57,7 @@ ex::task<void> make_session(uexec::uring& uring, uint32_t host, uint16_t port) {
 	std::println("sent {} bytes", *sent);
 
 	std::array<uint8_t, 20> input;
-	auto received = co_await uexec::as_expected(uexec::recv(uring, sock.get(), input.data(), input.size()));
+	auto received = co_await uexec::as_expected(uexec::recv(ctx, sock.get(), input.data(), input.size()));
 	if (not received) {
 		std::println("recv failed: {}", received.error());
 		co_return;
@@ -67,9 +67,9 @@ ex::task<void> make_session(uexec::uring& uring, uint32_t host, uint16_t port) {
 	std::println("recv msg: {}", str);
 }
 
-auto session(uexec::uring& uring, uint32_t host, uint16_t port) {
-	return ex::let_value(ex::just(), [&uring, host, port] {
-			return make_session(uring, host, port);
+auto session(uexec::io_context& ctx, uint32_t host, uint16_t port) {
+	return ex::let_value(ex::just(), [&ctx, host, port] {
+			return make_session(ctx, host, port);
 		}) |
 		ex::upon_error([](std::exception_ptr) noexcept {
 			std::abort();
@@ -77,11 +77,11 @@ auto session(uexec::uring& uring, uint32_t host, uint16_t port) {
 }
 
 int main() {
-	uexec::uring uring(2048);
-	stop_me = &uring;
+	uexec::io_context ctx(2048);
+	stop_me = &ctx;
 	std::signal(SIGINT, handle_signal);
 
-	uring.spawn(session(uring, INADDR_LOOPBACK, 8888));
-	uring.run_until_stopped();
+	ctx.spawn(session(ctx, INADDR_LOOPBACK, 8888));
+	ctx.run_until_stopped();
 	return 0;
 }

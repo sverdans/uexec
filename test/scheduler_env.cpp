@@ -5,7 +5,7 @@
 
 #include <gtest/gtest.h>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 
 namespace {
 
@@ -33,10 +33,10 @@ private:
 };
 
 TEST(EnvPropagation, GetContextAfterSchedule) {
-	uexec::uring ctx(2048);
-	uexec::uring::scheduler sched = ctx.get_scheduler();
+	uexec::io_context ctx(2048);
+	uexec::io_context::scheduler sched = ctx.get_scheduler();
 
-	using expected_sched_t = uexec::uring::scheduler;
+	using expected_sched_t = uexec::io_context::scheduler;
 
 	ex::sender auto sndr = ex::schedule(sched) |
 		get_start_scheduler([&ctx](auto sched) noexcept {
@@ -48,10 +48,10 @@ TEST(EnvPropagation, GetContextAfterSchedule) {
 }
 
 TEST(EnvPropagation, GetContextAfterStartsOn) {
-	uexec::uring ctx(2048);
-	uexec::uring::scheduler sched = ctx.get_scheduler();
+	uexec::io_context ctx(2048);
+	uexec::io_context::scheduler sched = ctx.get_scheduler();
 
-	using expected_sched_t = uexec::uring::scheduler;
+	using expected_sched_t = uexec::io_context::scheduler;
 
 	ex::sender auto sndr = ex::just() |
 		get_start_scheduler([&ctx](auto sched) noexcept {
@@ -67,10 +67,10 @@ TEST(EnvPropagation, GetContextAfterContinuesOn) {
 	st_context cpu_ctx;
 	auto cpu_sched = cpu_ctx.get_scheduler();
 
-	uexec::uring io_ctx(2048);
-	uexec::uring::scheduler io_sched = io_ctx.get_scheduler();
+	uexec::io_context io_ctx(2048);
+	uexec::io_context::scheduler io_sched = io_ctx.get_scheduler();
 
-	using io_sched_t = uexec::uring::scheduler;
+	using io_sched_t = uexec::io_context::scheduler;
 	using cpu_sched_t = decltype(cpu_sched);
 
 	ex::sender auto sndr1 = ex::schedule(cpu_sched) |

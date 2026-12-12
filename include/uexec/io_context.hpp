@@ -54,27 +54,27 @@ inline void prep_nop_sqe(io_uring_sqe* sqe) noexcept {
 
 } // namespace detail
 
-class uring final {
+class io_context final {
 	using operation_queue = detail::intrusive_queue<operation_base>;
 
 public:
-	using scheduler = eager_scheduler<uring>;
+	using scheduler = eager_scheduler<io_context>;
 
-	uring(size_t entries)
+	io_context(size_t entries)
 		: _entries(entries) {
 		int res = io_uring_queue_init(static_cast<unsigned>(entries), &_uring, 0);
 		throw_system_error_if(res < 0, -res);
 	}
 
-	uring(const uring&) = delete;
+	io_context(const io_context&) = delete;
 
-	uring& operator=(const uring&) = delete;
+	io_context& operator=(const io_context&) = delete;
 
-	uring(uring&&) = delete;
+	io_context(io_context&&) = delete;
 
-	uring& operator=(uring&&) = delete;
+	io_context& operator=(io_context&&) = delete;
 
-	~uring() {
+	~io_context() {
 		io_uring_queue_exit(&_uring);
 	}
 

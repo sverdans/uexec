@@ -6,6 +6,7 @@
 
 #include <execution.hpp>
 
+#include <uexec/io_context.hpp>
 #include <uexec/system_error.hpp>
 #include <uexec/detail/oneshot_sender.hpp>
 #include <uexec/detail/multishot_sender.hpp>
@@ -19,10 +20,10 @@ struct io_factory : public Factory {
 	using Factory::operator();
 
 	template <typename First>
-	static constexpr bool is_not_uring = not std::same_as<std::remove_cvref_t<First>, uring>;
+	static constexpr bool is_not_io_context = not std::same_as<std::remove_cvref_t<First>, io_context>;
 
 	template <typename First, typename... Rest>
-	requires (is_not_uring<First>)
+	requires (is_not_io_context<First>)
 	auto operator()(First&& first, Rest&&... rest) const noexcept {
 		using tuple_t = std::tuple<
 			std::decay_t<First>,
@@ -46,7 +47,7 @@ struct io_factory : public Factory {
 };
 
 struct listen_t {
-	auto operator()(uring& ctx, int fd, int backlog) const noexcept {
+	auto operator()(io_context& ctx, int fd, int backlog) const noexcept {
 		return make_oneshot_sender<io_uring_prep_listen>(ctx, fd, backlog) |
 			complete_with_value<void>(
 				[](io_uring_cqe* cqe, auto&& receiver) noexcept {
@@ -61,7 +62,7 @@ struct listen_t {
 };
 
 struct bind_t {
-	auto operator()(uring& ctx, int fd, const sockaddr* addr, socklen_t addrlen) const noexcept {
+	auto operator()(io_context& ctx, int fd, const sockaddr* addr, socklen_t addrlen) const noexcept {
 		return make_oneshot_sender<io_uring_prep_bind>(ctx, fd, addr, addrlen) |
 			complete_with_value<void>(
 				[](io_uring_cqe* cqe, auto&& receiver) noexcept {
@@ -76,7 +77,7 @@ struct bind_t {
 };
 
 struct accept_t {
-	auto operator()(uring& ctx, int fd, sockaddr* addr, socklen_t* addrlen, int flags = 0) const noexcept {
+	auto operator()(io_context& ctx, int fd, sockaddr* addr, socklen_t* addrlen, int flags = 0) const noexcept {
 		return make_oneshot_sender<io_uring_prep_accept>(ctx, fd, addr, addrlen, flags) |
 			complete_with_value<int>(
 				[](io_uring_cqe* cqe, auto&& receiver) noexcept {
@@ -91,7 +92,7 @@ struct accept_t {
 };
 
 struct connect_t {
-	auto operator()(uring& ctx, int fd, const sockaddr* addr, socklen_t addrlen) const noexcept {
+	auto operator()(io_context& ctx, int fd, const sockaddr* addr, socklen_t addrlen) const noexcept {
 		return make_oneshot_sender<io_uring_prep_connect>(ctx, fd, addr, addrlen) |
 			complete_with_value<void>(
 				[](io_uring_cqe* cqe, auto&& receiver) noexcept {
@@ -106,7 +107,7 @@ struct connect_t {
 };
 
 struct send_t {
-	auto operator()(uring& ctx, int fd, const void* buf, size_t len, int flags = 0) const noexcept {
+	auto operator()(io_context& ctx, int fd, const void* buf, size_t len, int flags = 0) const noexcept {
 		return make_oneshot_sender<io_uring_prep_send>(ctx, fd, buf, len, flags) |
 			complete_with_value<size_t>(
 				[](io_uring_cqe* cqe, auto&& receiver) noexcept {
@@ -121,7 +122,7 @@ struct send_t {
 };
 
 struct recv_t {
-	auto operator()(uring& ctx, int fd, void* buf, size_t len, int flags = 0) const noexcept {
+	auto operator()(io_context& ctx, int fd, void* buf, size_t len, int flags = 0) const noexcept {
 		return make_oneshot_sender<io_uring_prep_recv>(ctx, fd, buf, len, flags) |
 			complete_with_value<size_t>(
 				[](io_uring_cqe* cqe, auto&& receiver) noexcept {
@@ -137,7 +138,7 @@ struct recv_t {
 
 struct accept_loop_t {
 	template <typename Func>
-	auto operator()(uring& ctx, int fd, sockaddr *addr, socklen_t* addrlen, int flags, Func&& func) const noexcept {
+	auto operator()(io_context& ctx, int fd, sockaddr *addr, socklen_t* addrlen, int flags, Func&& func) const noexcept {
 		return make_multishot_sender<io_uring_prep_multishot_accept>(
 			ctx,
 			[cb = std::forward<Func>(func)](auto stop, io_uring_cqe* cqe) noexcept {
@@ -155,17 +156,17 @@ struct accept_loop_t {
 	}
 
 	template <typename Func>
-	auto operator()(uring& ctx, int fd, sockaddr *addr, socklen_t* addrlen, Func&& func) const noexcept {
+	auto operator()(io_context& ctx, int fd, sockaddr *addr, socklen_t* addrlen, Func&& func) const noexcept {
 		return operator()(ctx, fd, addr, addrlen, 0, std::forward<Func>(func));
 	}
 
 	template <typename Func>
-	auto operator()(uring& ctx, int fd, int flags, Func&& func) const noexcept {
+	auto operator()(io_context& ctx, int fd, int flags, Func&& func) const noexcept {
 		return operator()(ctx, fd, nullptr, 0, flags, std::forward<Func>(func));
 	}
 
 	template <typename Func>
-	auto operator()(uring& ctx, int fd, Func&& func) const noexcept {
+	auto operator()(io_context& ctx, int fd, Func&& func) const noexcept {
 		return operator()(ctx, fd, nullptr, 0, 0, std::forward<Func>(func));
 	}
 };

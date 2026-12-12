@@ -23,7 +23,7 @@
 #include <uexec/operation.hpp>
 #include <uexec/system_error.hpp>
 #include <uexec/unique_fd.hpp>
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 
 #include <common/asio.hpp>
 #include <common/log.hpp>
@@ -55,7 +55,7 @@ using namespace uexec;
 
 class socket {
 public:
-	socket(uring& ctx, unique_fd fd) noexcept
+	socket(io_context& ctx, unique_fd fd) noexcept
 		: _fd(std::move(fd))
 		, _ctx(ctx) {}
 
@@ -76,7 +76,7 @@ public:
 
 private:
 	unique_fd _fd;
-	uring& _ctx;
+	io_context& _ctx;
 };
 
 ex::task<void> echo_session(socket sock) {
@@ -98,7 +98,7 @@ ex::task<void> echo_session(socket sock) {
 	}
 }
 
-ex::task<void> serve(uexec::uring& ctx, socket& listener) {
+ex::task<void> serve(uexec::io_context& ctx, socket& listener) {
 	while (true) {
 		auto accepted = co_await as_expected(listener.accept());
 		if (not accepted) {
@@ -144,7 +144,7 @@ int main(int argc, char** argv) try {
 		INFO("thread pinned to cpu {}", *cpu);
 	}
 
-	uexec::uring ctx(2048);
+	uexec::io_context ctx(2048);
 	auto listener = benchmark::socket{ctx, open_listener(addr, port)};
 	INFO("listening on {}:{}", addr.to_string(), port);
 

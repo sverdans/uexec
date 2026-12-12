@@ -4,7 +4,7 @@
 
 #include <execution.hpp>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 #include <uexec/detail/meta.hpp>
 #include <uexec/detail/cancellation.hpp>
 
@@ -36,7 +36,7 @@ public:
 	template <typename Receiver>
 	class operation_state final : public operation_base {
 	public:
-		operation_state(uring& ctx, Func&& func, args_t&& args, Receiver&& rcvr) noexcept
+		operation_state(io_context& ctx, Func&& func, args_t&& args, Receiver&& rcvr) noexcept
 			: _ctx(ctx)
 			, _func(std::move(func))
 			, _args(std::move(args))
@@ -73,7 +73,7 @@ public:
 
 	private:
 		using token_t = stop_token_t<Receiver>;
-		uring& _ctx;
+		io_context& _ctx;
 		Func _func;
 		args_t _args;
 		Receiver _rcvr;
@@ -81,7 +81,7 @@ public:
 	};
 
 public:
-	multishot_sender(uring& ctx, Func&& func, Args... args) noexcept
+	multishot_sender(io_context& ctx, Func&& func, Args... args) noexcept
 		: _ctx(ctx)
 		, _func(std::move(func))
 		, _args(args...) {}
@@ -98,13 +98,13 @@ public:
 	}
 
 private:
-	uring& _ctx;
+	io_context& _ctx;
 	Func _func;
 	args_t _args;
 };
 
 template <auto Prepare, class Func, class... Args>
-auto make_multishot_sender(uring& ctx, Func&& func, Args... args) noexcept {
+auto make_multishot_sender(io_context& ctx, Func&& func, Args... args) noexcept {
 	using func_t = std::decay_t<Func>;
 	using sender_t = multishot_sender<Prepare, func_t, std::decay_t<Args>...>;
 	return sender_t(ctx, func_t(std::forward<Func>(func)), args...);

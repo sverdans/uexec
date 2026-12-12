@@ -8,13 +8,13 @@
 
 #include <execution.hpp>
 
-#include <uexec/uring.hpp>
+#include <uexec/io_context.hpp>
 #include <uexec/unique_fd.hpp>
 #include <uexec/operation.hpp>
 
 #define debug(...) { try { std::println(__VA_ARGS__); } catch (...) {} }
 
-uexec::uring* stop_me = nullptr;
+uexec::io_context* stop_me = nullptr;
 
 void handle_signal(int) {
 	stop_me->request_stop();
@@ -70,7 +70,7 @@ auto listen_ipv4(int fd, uint32_t hostlong, uint16_t hostport, int backlog) noex
 		});
 }
 
-auto accept_clients(uexec::uring& ctx, int listener) noexcept {
+auto accept_clients(uexec::io_context& ctx, int listener) noexcept {
 	return listen_ipv4(listener, INADDR_LOOPBACK, 8888, 1024) |
 		ex::let_value(
 			[&ctx, listener]() noexcept {
@@ -97,10 +97,10 @@ int main() {
 		return EXIT_FAILURE;
 	}
 
-	uexec::uring uring(2048);
+	uexec::io_context ctx(2048);
 
-	uring.spawn(
-		accept_clients(uring, sock.get()) |
+	ctx.spawn(
+		accept_clients(ctx, sock.get()) |
 		ex::upon_error([](std::error_code error) noexcept {
 			debug("server failed: {}", error);
 		}) |
@@ -109,6 +109,6 @@ int main() {
 		})
 	);
 
-	uring.run_until_stopped();
+	ctx.run_until_stopped();
 	return 0;
 }
