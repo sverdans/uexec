@@ -1,6 +1,5 @@
 #pragma once
 
-#include <span>
 #include <utility>
 
 #include <sys/mman.h>
@@ -22,7 +21,7 @@ private:
 	}
 
 public:
-	mapped_memory(size_t size)
+	explicit mapped_memory(size_t size)
 		: _storage(map_memory(size))
 		, _size(size) {}
 

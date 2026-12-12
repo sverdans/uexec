@@ -1,9 +1,9 @@
 #include <thread>
 #include <type_traits>
 
-#include <execution.hpp>
-
 #include <gtest/gtest.h>
+
+#include <execution.hpp>
 
 #include <uexec/io_context.hpp>
 

@@ -4,9 +4,9 @@
 #include <utility>
 #include <variant>
 
-#include <execution.hpp>
-
 #include <gtest/gtest.h>
+
+#include <execution.hpp>
 
 #include <uexec/as_expected.hpp>
 

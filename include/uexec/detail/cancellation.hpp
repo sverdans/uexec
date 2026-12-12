@@ -2,6 +2,8 @@
 
 #include <optional>
 
+#include <liburing.h>
+
 #include <execution.hpp>
 
 #include <uexec/io_context.hpp>

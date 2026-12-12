@@ -1,8 +1,7 @@
 #pragma once
 
 #include <bit>
-#include <cassert>
-#include <span>
+#include <stdexcept>
 
 #include <liburing.h>
 
@@ -20,7 +19,7 @@ class buffer_ring final {
 	}
 
 public:
-	buffer_ring(size_t count)
+	explicit buffer_ring(size_t count)
 		: _ring_storage(ring_bytes_count(count))
 		, _count(count) {
 		io_uring_buf_ring_init(ring());

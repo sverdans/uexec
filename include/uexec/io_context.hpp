@@ -1,17 +1,18 @@
 #pragma once
 
 #include <chrono>
+#include <functional>
 #include <utility>
 
 #include <liburing.h>
+
+#include <execution.hpp>
 
 #include <uexec/types.hpp>
 #include <uexec/scheduler.hpp>
 #include <uexec/system_error.hpp>
 #include <uexec/detail/join_receiver.hpp>
 #include <uexec/detail/intrusive_queue.hpp>
-
-#include <execution.hpp>
 
 namespace uexec {
 
@@ -60,7 +61,7 @@ class io_context final {
 public:
 	using scheduler = eager_scheduler<io_context>;
 
-	io_context(size_t entries)
+	explicit io_context(size_t entries)
 		: _entries(entries) {
 		int res = io_uring_queue_init(static_cast<unsigned>(entries), &_uring, 0);
 		throw_system_error_if(res < 0, -res);

@@ -1,6 +1,12 @@
 #pragma once
 
+#include <cerrno>
+#include <system_error>
+#include <tuple>
 #include <type_traits>
+#include <utility>
+
+#include <liburing.h>
 
 #include <execution.hpp>
 
