@@ -12,7 +12,7 @@
 #include <uexec/scheduler.hpp>
 #include <uexec/system_error.hpp>
 #include <uexec/detail/join_receiver.hpp>
-#include <uexec/detail/intrusive_queue.hpp>
+#include <uexec/container/intrusive_queue.hpp>
 
 namespace uexec {
 
@@ -56,7 +56,7 @@ inline void prep_nop_sqe(io_uring_sqe* sqe) noexcept {
 } // namespace detail
 
 class io_context final {
-	using operation_queue = detail::intrusive_queue<operation_base>;
+	using operation_queue = intrusive_queue<operation_base, &operation_base::next>;
 
 public:
 	using scheduler = eager_scheduler<io_context>;
