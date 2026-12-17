@@ -1,12 +1,14 @@
 #pragma once
 
 #include <optional>
+#include <type_traits>
 #include <utility>
 
 #include <execution.hpp>
 
 #include <uexec/time.hpp>
 #include <uexec/io_context.hpp>
+#include <uexec/detail/with_context.hpp>
 
 namespace uexec {
 namespace detail {
@@ -89,14 +91,14 @@ private:
 	duration _duration;
 };
 
-} // namespace detail
-
 struct schedule_after_t {
 	auto operator()(io_context& ctx, duration interval) const noexcept {
-		return detail::schedule_after_sender(ctx, interval);
+		return schedule_after_sender(ctx, interval);
 	}
 };
 
-constexpr inline schedule_after_t schedule_after{};
+} // namespace detail
+
+constexpr inline auto schedule_after = detail::with_context<detail::schedule_after_t>{};
 
 } // namespace uexec

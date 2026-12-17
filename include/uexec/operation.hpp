@@ -1,10 +1,7 @@
 #pragma once
 
-#include <concepts>
 #include <expected>
 #include <functional>
-#include <tuple>
-#include <type_traits>
 #include <utility>
 
 #include <sys/socket.h>
@@ -16,43 +13,13 @@
 #include <uexec/types.hpp>
 #include <uexec/io_context.hpp>
 #include <uexec/system_error.hpp>
+#include <uexec/detail/with_context.hpp>
 #include <uexec/detail/oneshot_sender.hpp>
 #include <uexec/detail/multishot_sender.hpp>
 #include <uexec/detail/complete_with_value.hpp>
 
 namespace uexec {
 namespace detail {
-
-template <typename Factory>
-struct io_factory : public Factory {
-	using Factory::operator();
-
-	template <typename First>
-	static constexpr bool is_not_io_context = not std::same_as<std::remove_cvref_t<First>, io_context>;
-
-	template <typename First, typename... Rest>
-	requires (is_not_io_context<First>)
-	auto operator()(First&& first, Rest&&... rest) const noexcept {
-		using tuple_t = std::tuple<
-			std::decay_t<First>,
-			std::decay_t<Rest>...
-		>;
-
-		return ex::read_env(ex::get_start_scheduler) |
-			ex::let_value(
-				[args = tuple_t(std::forward<First>(first), std::forward<Rest>(rest)...)]
-				(auto sched) noexcept {
-					return std::apply(
-						[&](auto&&... unpacked) noexcept {
-							constexpr Factory derived{};
-							return derived(sched.context(), std::forward<decltype(unpacked)>(unpacked)...);
-						},
-						std::move(args)
-					);
-				}
-			);
-	}
-};
 
 struct listen_t {
 	auto operator()(io_context& ctx, int fd, int backlog) const noexcept {
@@ -181,13 +148,13 @@ struct accept_loop_t {
 
 } // namespace detail
 
-constexpr inline auto bind    = detail::io_factory<detail::bind_t>{};
-constexpr inline auto listen  = detail::io_factory<detail::listen_t>{};
-constexpr inline auto accept  = detail::io_factory<detail::accept_t>{};
-constexpr inline auto connect = detail::io_factory<detail::connect_t>{};
-constexpr inline auto send    = detail::io_factory<detail::send_t>{};
-constexpr inline auto recv    = detail::io_factory<detail::recv_t>{};
+constexpr inline auto bind    = detail::with_context<detail::bind_t>{};
+constexpr inline auto listen  = detail::with_context<detail::listen_t>{};
+constexpr inline auto accept  = detail::with_context<detail::accept_t>{};
+constexpr inline auto connect = detail::with_context<detail::connect_t>{};
+constexpr inline auto send    = detail::with_context<detail::send_t>{};
+constexpr inline auto recv    = detail::with_context<detail::recv_t>{};
 
-constexpr inline auto accept_loop = detail::io_factory<detail::accept_loop_t>{};
+constexpr inline auto accept_loop = detail::with_context<detail::accept_loop_t>{};
 
 } // namespace uexec
