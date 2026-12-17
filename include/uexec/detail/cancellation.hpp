@@ -28,7 +28,7 @@ private:
 		cancellation& op;
 	};
 
-	using stop_callback_t = typename StopToken::template callback_type<cancel_callback>;
+	using stop_callback_t = ex::stop_callback_for_t<StopToken, cancel_callback>;
 
 public:
 	class stop_handle {
