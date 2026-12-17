@@ -8,13 +8,22 @@
 
 #include <execution.hpp>
 
+#include <uexec/time.hpp>
 #include <uexec/types.hpp>
 #include <uexec/scheduler.hpp>
 #include <uexec/system_error.hpp>
 #include <uexec/detail/join_receiver.hpp>
 #include <uexec/container/intrusive_queue.hpp>
+#include <uexec/container/intrusive_binary_heap.hpp>
 
 namespace uexec {
+
+struct timer_base {
+	virtual void complete() noexcept = 0;
+
+	time_point deadline;
+	size_t index;
+};
 
 struct operation_base {
 	virtual void submit(io_uring_sqe* sqe) noexcept = 0;
@@ -25,16 +34,6 @@ struct operation_base {
 };
 
 namespace detail {
-
-template <typename Rep, typename Period>
-constexpr __kernel_timespec as_kernel_timespec(std::chrono::duration<Rep, Period> duration) {
-	auto sec  = std::chrono::floor<std::chrono::seconds>(duration);
-	auto nsec = std::chrono::duration_cast<std::chrono::nanoseconds>(duration - sec);
-	return {
-		.tv_sec  = sec.count(),
-		.tv_nsec = nsec.count(),
-	};
-}
 
 struct empty_operation final : public operation_base {
 	void submit(io_uring_sqe*) noexcept {}
@@ -56,8 +55,8 @@ inline void prep_nop_sqe(io_uring_sqe* sqe) noexcept {
 } // namespace detail
 
 class io_context final {
+	using timer_heap = intrusive_binary_heap<timer_base, &timer_base::deadline, &timer_base::index>;
 	using operation_queue = intrusive_queue<operation_base, &operation_base::next>;
-
 public:
 	using scheduler = eager_scheduler<io_context>;
 
@@ -82,7 +81,11 @@ public:
 public:
 	scheduler get_scheduler() noexcept { return scheduler(*this); }
 
+	void submit(timer_base* timer) noexcept { _timers.insert(timer); }
+
 	void submit(operation_base* op) noexcept { _operations.push(op); }
+
+	void erase(timer_base* op) noexcept { return _timers.erase(op); }
 
 	bool cancel(operation_base* op) noexcept { return _operations.erase(op); }
 
@@ -109,7 +112,8 @@ private:
 	void run_until(Pred&& done) {
 		while (not std::invoke(done)) {
 			process_submissions();
-			process_completions(_operations.empty());
+			process_completions();
+			process_timers();
 		}
 	}
 
@@ -134,12 +138,25 @@ private:
 		return submissions;
 	}
 
-	size_t process_completions(bool block) {
+	duration choose_sleep_duration() {
+		using namespace std::chrono_literals;
+		constexpr auto max_duration = duration(1ms);
+		if (_timers.empty()) {
+			return max_duration;
+		}
+
+		auto nearest_deadline = _timers.front()->deadline;
+		return std::min(nearest_deadline - steady_clock::now(), max_duration);
+	}
+
+	size_t process_completions() {
 		io_uring_cqe* cqe;
-		if (block) {
-			using namespace std::chrono_literals;
-			auto timeout = detail::as_kernel_timespec(1ms);
-			io_uring_wait_cqe_timeout(&_uring, &cqe, &timeout);
+		if (_operations.empty()) {
+			auto interval = choose_sleep_duration();
+			if (interval > duration::zero()) {
+				auto timeout = detail::to_kernel_timespec(interval);
+				io_uring_wait_cqe_timeout(&_uring, &cqe, &timeout);
+			}
 		}
 
 		unsigned head;
@@ -152,6 +169,22 @@ private:
 
 		io_uring_cq_advance(&_uring, count);
 		return count;
+	}
+
+	void process_timers() {
+		if (_timers.empty()) {
+			return;
+		}
+
+		auto now = steady_clock::now();
+		do {
+			auto* timer = _timers.front();
+			if (timer->deadline > now) {
+				break;
+			}
+			_timers.pop();
+			timer->complete();
+		} while (not _timers.empty());
 	}
 
 public:
@@ -167,6 +200,7 @@ private:
 	io_uring _uring{};
 	size_t _entries;
 	size_t _batch_count = 32;
+	timer_heap _timers;
 	operation_queue _operations;
 	bool _stop_requested = false;
 	ex::counting_scope _scope;
