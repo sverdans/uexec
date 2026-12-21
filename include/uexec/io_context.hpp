@@ -14,16 +14,29 @@
 #include <uexec/system_error.hpp>
 #include <uexec/detail/join_receiver.hpp>
 #include <uexec/container/intrusive_queue.hpp>
-#include <uexec/container/intrusive_binary_heap.hpp>
+#include <uexec/container/intrusive_rb_tree.hpp>
 
 namespace uexec {
 
 struct timer_base {
 	virtual void complete() noexcept = 0;
 
+	rb_tree_hook<timer_base> rb_hook;
 	time_point deadline;
-	size_t index;
 };
+
+struct timer_less {
+	bool operator()(const timer_base& lhs, const timer_base& rhs) const noexcept {
+		return lhs.deadline < rhs.deadline;
+	}
+};
+
+// Сознательно отказались от indexed_binary_heap в пользу intrusive_rb_tree.
+// При расширении массива указателей indexed_binary_heap может выбросить std::bad_alloc.
+// В таком случае пришлось бы либо передать обработку ошибки пользователю, либо допустить std::terminate.
+// intrusive_rb_tree гарантирует noexcept для insert(), что позволяет сохранить
+// сигнатуры завершения timer sender ограниченными set_value() и set_stopped().
+using timer_queue = intrusive_rb_tree<timer_base, &timer_base::rb_hook, timer_less>;
 
 struct operation_base {
 	virtual void submit(io_uring_sqe* sqe) noexcept = 0;
@@ -32,6 +45,8 @@ struct operation_base {
 
 	operation_base* next = nullptr;
 };
+
+using operation_queue = intrusive_queue<operation_base, &operation_base::next>;
 
 namespace detail {
 
@@ -55,8 +70,6 @@ inline void prep_nop_sqe(io_uring_sqe* sqe) noexcept {
 } // namespace detail
 
 class io_context final {
-	using timer_heap = intrusive_binary_heap<timer_base, &timer_base::deadline, &timer_base::index>;
-	using operation_queue = intrusive_queue<operation_base, &operation_base::next>;
 public:
 	using scheduler = eager_scheduler<io_context>;
 
@@ -200,7 +213,7 @@ private:
 	io_uring _uring{};
 	size_t _entries;
 	size_t _batch_count = 32;
-	timer_heap _timers;
+	timer_queue _timers;
 	operation_queue _operations;
 	bool _stop_requested = false;
 	ex::counting_scope _scope;
