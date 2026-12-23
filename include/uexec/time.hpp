@@ -12,7 +12,7 @@ using time_point   = steady_clock::time_point;
 
 namespace detail {
 
-constexpr __kernel_timespec to_kernel_timespec(duration interval) {
+constexpr __kernel_timespec to_kernel_timespec(duration interval) noexcept {
 	using namespace std::chrono;
 	auto sec  = floor<seconds>(interval);
 	auto nsec = duration_cast<nanoseconds>(interval - sec);

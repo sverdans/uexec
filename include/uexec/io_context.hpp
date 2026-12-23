@@ -13,63 +13,16 @@
 #include <uexec/scheduler.hpp>
 #include <uexec/system_error.hpp>
 #include <uexec/detail/join_receiver.hpp>
-#include <uexec/container/intrusive_queue.hpp>
-#include <uexec/container/intrusive_rb_tree.hpp>
+#include <uexec/detail/operation_base.hpp>
+#include <uexec/detail/timer_base.hpp>
 
 namespace uexec {
-
-struct timer_base {
-	virtual void complete() noexcept = 0;
-
-	rb_tree_hook<timer_base> rb_hook;
-	time_point deadline;
-};
-
-struct timer_less {
-	bool operator()(const timer_base& lhs, const timer_base& rhs) const noexcept {
-		return lhs.deadline < rhs.deadline;
-	}
-};
-
-// Сознательно отказались от indexed_binary_heap в пользу intrusive_rb_tree.
-// При расширении массива указателей indexed_binary_heap может выбросить std::bad_alloc.
-// В таком случае пришлось бы либо передать обработку ошибки пользователю, либо допустить std::terminate.
-// intrusive_rb_tree гарантирует noexcept для insert(), что позволяет сохранить
-// сигнатуры завершения timer sender ограниченными set_value() и set_stopped().
-using timer_queue = intrusive_rb_tree<timer_base, &timer_base::rb_hook, timer_less>;
-
-struct operation_base {
-	virtual void submit(io_uring_sqe* sqe) noexcept = 0;
-
-	virtual void complete(io_uring_cqe* cqe) noexcept = 0;
-
-	operation_base* next = nullptr;
-};
-
-using operation_queue = intrusive_queue<operation_base, &operation_base::next>;
-
 namespace detail {
-
-struct empty_operation final : public operation_base {
-	void submit(io_uring_sqe*) noexcept {}
-
-	void complete(io_uring_cqe*) noexcept {}
-};
-
-inline void ignore_cqe(io_uring_sqe* sqe) noexcept {
-	static constinit empty_operation empty_op{};
-	io_uring_sqe_set_data(sqe, &empty_op);
-	sqe->flags |= IOSQE_CQE_SKIP_SUCCESS;
-}
-
-inline void prep_nop_sqe(io_uring_sqe* sqe) noexcept {
-	io_uring_prep_nop(sqe);
-	ignore_cqe(sqe);
-}
-
+struct io_context_access;
 } // namespace detail
 
 class io_context final {
+	friend struct detail::io_context_access;
 public:
 	using scheduler = eager_scheduler<io_context>;
 
@@ -93,14 +46,6 @@ public:
 
 public:
 	scheduler get_scheduler() noexcept { return scheduler(*this); }
-
-	void submit(timer_base* timer) noexcept { _timers.insert(timer); }
-
-	void submit(operation_base* op) noexcept { _operations.push(op); }
-
-	void erase(timer_base* op) noexcept { return _timers.erase(op); }
-
-	bool cancel(operation_base* op) noexcept { return _operations.erase(op); }
 
 	void request_stop() {
 		if (not _stop_requested) {
@@ -133,7 +78,7 @@ private:
 	size_t process_submissions() noexcept {
 		size_t submissions = 0;
 		for (; submissions < _batch_count; ++submissions) {
-			operation_base* op = _operations.front();
+			detail::operation_base* op = _operations.front();
 			if (not op) {
 				break;
 			}
@@ -177,7 +122,7 @@ private:
 
 		io_uring_for_each_cqe(&_uring, head, cqe) {
 			++count;
-			static_cast<operation_base*>(io_uring_cqe_get_data(cqe))->complete(cqe);
+			static_cast<detail::operation_base*>(io_uring_cqe_get_data(cqe))->complete(cqe);
 		}
 
 		io_uring_cq_advance(&_uring, count);
@@ -213,10 +158,23 @@ private:
 	io_uring _uring{};
 	size_t _entries;
 	size_t _batch_count = 32;
-	timer_queue _timers;
-	operation_queue _operations;
+	detail::timer_queue _timers;
+	detail::operation_queue _operations;
 	bool _stop_requested = false;
 	ex::counting_scope _scope;
 };
 
+namespace detail {
+
+struct io_context_access {
+	static void submit(io_context& ctx, timer_base* timer) noexcept { ctx._timers.insert(timer); }
+
+	static bool cancel(io_context& ctx, operation_base* op) noexcept { return ctx._operations.erase(op); }
+
+	static void submit(io_context& ctx, operation_base* op) noexcept { ctx._operations.push(op); }
+
+	static void erase(io_context& ctx, timer_base* timer) noexcept { ctx._timers.erase(timer); }
+};
+
+} // namespace detail
 } // namespace uexec

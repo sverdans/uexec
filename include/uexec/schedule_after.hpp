@@ -52,8 +52,8 @@ private:
 				return;
 			}
 
-			deadline = detail::time_after(steady_clock::now(), _duration);
-			_ctx.submit(this);
+			deadline = time_after(steady_clock::now(), _duration);
+			io_context_access::submit(_ctx, this);
 			_cancellation.emplace(token, cancel_callback{this});
 		}
 
@@ -64,7 +64,7 @@ private:
 
 		void cancel() noexcept {
 			_cancellation.reset();
-			_ctx.erase(this);
+			io_context_access::erase(_ctx, this);
 			ex::set_stopped(std::move(_rcvr));
 		}
 

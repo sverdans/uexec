@@ -40,7 +40,7 @@ public:
 			, _args(std::move(args))
 			, _rcvr(std::move(rcvr)) {}
 
-		void start() noexcept { _ctx.submit(this); }
+		void start() noexcept { io_context_access::submit(_ctx, this); }
 
 		void submit(io_uring_sqe* sqe) noexcept {
 			auto env = ex::get_env(_rcvr);

@@ -55,7 +55,7 @@ public:
 	bool disable() noexcept {
 		_cb.reset();
 		if (_state == state_t::pending) [[unlikely]] {
-			_ctx->cancel(this);
+			io_context_access::cancel(*_ctx, this);
 			return false;
 		}
 		return _state == state_t::submitted;
@@ -68,7 +68,7 @@ public:
 		// TODO: продумать изменения для многопоточного контекста
 		if (_state == state_t::initial) {
 			_state = state_t::pending;
-			_ctx->submit(this);
+			io_context_access::submit(*_ctx, this);
 		}
 	}
 
