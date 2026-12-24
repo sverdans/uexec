@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cerrno>
-#include <system_error>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -27,7 +26,6 @@ public:
 	static consteval auto get_completion_signatures() noexcept {
 		return ex::completion_signatures<
 			ex::set_value_t(io_uring_cqe*),
-			ex::set_error_t(std::error_code),
 			ex::set_stopped_t()
 		>{};
 	}
