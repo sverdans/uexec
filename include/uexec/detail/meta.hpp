@@ -17,6 +17,54 @@ using connect_type = decltype(ex::connect(std::declval<Sender>(), std::declval<R
 template <typename Receiver>
 using stop_token_t = ex::stop_token_of_t<ex::env_of_t<Receiver>>;
 
+// completion signatures
+
+template <typename Tag, typename Completions, typename... Kept>
+struct remove_signatures;
+
+template <typename Tag, typename... Kept>
+struct remove_signatures<Tag, ex::completion_signatures<>, Kept...> {
+	using type = ex::completion_signatures<Kept...>;
+};
+
+template <typename Tag, typename Head, typename... Args, typename... Tail, typename... Kept>
+struct remove_signatures<Tag, ex::completion_signatures<Head(Args...), Tail...>, Kept...>
+	: std::conditional_t<
+		std::is_same_v<Tag, Head>,
+		remove_signatures<Tag, ex::completion_signatures<Tail...>, Kept...>,
+		remove_signatures<Tag, ex::completion_signatures<Tail...>, Kept..., Head(Args...)>
+	> {};
+
+template <typename Tag, typename Completions>
+using remove_signatures_t = typename remove_signatures<Tag, Completions>::type;
+
+template <typename Acc, typename... Completions>
+struct concat_signatures;
+
+template <typename Acc>
+struct concat_signatures<Acc> {
+	using type = Acc;
+};
+
+template <typename Acc, typename... Rest>
+struct concat_signatures<Acc, ex::completion_signatures<>, Rest...>
+	: concat_signatures<Acc, Rest...> {};
+
+template <typename... Kept, typename Head, typename... Tail, typename... Rest>
+struct concat_signatures<ex::completion_signatures<Kept...>, ex::completion_signatures<Head, Tail...>, Rest...>
+	: concat_signatures<
+		std::conditional_t<
+			(std::is_same_v<Head, Kept> || ...),
+			ex::completion_signatures<Kept...>,
+			ex::completion_signatures<Kept..., Head>
+		>,
+		ex::completion_signatures<Tail...>,
+		Rest...
+	> {};
+
+template <typename... Completions>
+using concat_signatures_t = typename concat_signatures<ex::completion_signatures<>, Completions...>::type;
+
 // value helpers
 
 template <typename V>
